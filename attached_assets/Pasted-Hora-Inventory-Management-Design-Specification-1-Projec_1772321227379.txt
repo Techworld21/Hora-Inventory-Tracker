@@ -1,0 +1,104 @@
+Hora Inventory Management: Design Specification
+1. Project Overview
+App Name: Hora
+
+Goal: To simplify inventory tracking, automate low-stock alerts, and provide actionable insights for small-to-medium businesses.
+
+Design Philosophy: "Clarity over complexity." Inventory management can be overwhelming; Hora should feel clean, responsive, and fast.
+
+2. Information Architecture
+The app will be structured around these core modules:
+
+Dashboard: High-level overview (Total Stock Value, Low Stock Alerts, Recent Activity).
+
+Inventory Table: The "Source of Truth." Search, filter, and bulk-edit items.
+
+Add/Edit Product Modal: Form-based entry for new items (Name, SKU, Category, Stock Level, Price, Supplier).
+
+Reports/Analytics: Visual charts showing stock movement over time.
+
+Settings: User management, notification preferences, and integrations.
+
+3. UI/UX Style Guide
+Consistency is key. Use these guidelines to ensure the developer knows exactly what you want.
+
+Color Palette
+Primary: Deep Indigo (#4F46E5) - Used for CTAs (Call to Actions).
+
+Background: Off-White (#F9FAFB) - Reduces eye strain.
+
+Surface: Pure White (#FFFFFF) - For cards and panels.
+
+Text: Charcoal (#111827) - High contrast, easy to read.
+
+Status/Alerts:
+
+Low Stock: Alert Orange (#F59E0B)
+
+Out of Stock: Critical Red (#EF4444)
+
+Restocked: Success Green (#10B981)
+
+Typography
+Font: Inter (System sans-serif stack).
+
+Hierarchy:
+
+H1: 30px (Bold) - Page Titles
+
+H2: 20px (Semibold) - Section Headers
+
+Body: 14px (Regular) - Data rows/Forms
+
+4. Key Screen Mockup Descriptions
+A. The Dashboard (Home)
+Top Nav: Search bar (Cmd+K style), User profile, Notification bell.
+
+KPI Cards (Top Row): Three cards: "Total Items," "Low Stock Alert (Count)," and "Pending Orders."
+
+Main Area: A "Recent Activity" list showing the last 5 inventory changes.
+
+Visual Element: A small line chart showing "Inventory Value Trends" over the last 30 days.
+
+B. The Inventory Table (The Core View)
+Layout: A spreadsheet-style table with dense, readable rows.
+
+Column Headers: Product Name, SKU, Category, Current Stock, Unit Price, Status (Tag).
+
+Interactive Elements:
+
+Filter Bar: Dropdowns for Category, Supplier, and Stock Status.
+
+Action Column: "Edit" icon and "Delete" icon (with a delete confirmation modal).
+
+Floating Action Button (FAB): Bottom right "+ Add New Item."
+
+C. The Product Form (Modal)
+Style: Clean, centered modal.
+
+Fields: * Image Upload (Drag & Drop)
+
+Name (Text)
+
+SKU (Text/Generator)
+
+Stock Level (Number)
+
+Price (Currency Input)
+
+Behavior: Save button disables until mandatory fields are filled.
+
+5. Developer Hand-off Checklist
+When you give this to a developer, ensure they have:
+
+The Style Guide (colors, fonts, spacing).
+
+The User Flows (e.g., "User clicks 'Add Item' -> Form opens -> User saves -> Modal closes -> Table refreshes").
+
+Component Library: Ask them to use a library like Tailwind UI or Shadcn UI to save time. These libraries already have these components pre-built.
+
+Responsive Breakpoints: * Desktop: 1280px+
+
+Tablet: 768px
+
+Mobile: 375px (Ensure the table scrolls horizontally if the columns are too tight).
