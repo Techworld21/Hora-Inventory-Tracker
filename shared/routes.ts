@@ -1,13 +1,47 @@
 import { z } from 'zod';
-import { insertProductSchema, products, activities } from './schema';
+import { insertProductSchema, products, activities, sales, saleItems, stores, users } from './schema';
 
 export const errorSchemas = {
   validation: z.object({ message: z.string(), field: z.string().optional() }),
   notFound: z.object({ message: z.string() }),
+  unauthorized: z.object({ message: z.string() }),
   internal: z.object({ message: z.string() }),
 };
 
 export const api = {
+  auth: {
+    login: {
+      method: 'POST' as const,
+      path: '/api/login' as const,
+      input: z.object({ username: z.string(), password: z.string() }),
+      responses: {
+        200: z.custom<typeof users.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+      }
+    },
+    register: {
+      method: 'POST' as const,
+      path: '/api/register' as const,
+      input: z.object({
+        storeName: z.string(),
+        username: z.string(),
+        password: z.string(),
+        name: z.string(),
+      }),
+      responses: {
+        201: z.custom<typeof users.$inferSelect>(),
+        400: errorSchemas.validation,
+      }
+    },
+    me: {
+      method: 'GET' as const,
+      path: '/api/me' as const,
+      responses: {
+        200: z.custom<typeof users.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+      }
+    }
+  },
   products: {
     list: {
       method: 'GET' as const,
@@ -52,6 +86,40 @@ export const api = {
       },
     },
   },
+  sales: {
+    create: {
+      method: 'POST' as const,
+      path: '/api/sales' as const,
+      input: z.object({
+        customerName: z.string().optional(),
+        items: z.array(z.object({
+          productId: z.number(),
+          quantity: z.number(),
+        })),
+      }),
+      responses: {
+        201: z.custom<typeof sales.$inferSelect>(),
+        400: errorSchemas.validation,
+      }
+    },
+    getReceipt: {
+      method: 'GET' as const,
+      path: '/api/sales/:id/receipt' as const,
+      responses: {
+        200: z.object({
+          sale: z.custom<typeof sales.$inferSelect>(),
+          items: z.array(z.object({
+            id: z.number(),
+            productName: z.string(),
+            quantity: z.number(),
+            price: z.number(),
+          })),
+          store: z.custom<typeof stores.$inferSelect>(),
+        }),
+        404: errorSchemas.notFound,
+      }
+    }
+  },
   dashboard: {
     stats: {
       method: 'GET' as const,
@@ -86,6 +154,3 @@ export function buildUrl(path: string, params?: Record<string, string | number>)
   }
   return url;
 }
-
-export type ProductInput = z.infer<typeof api.products.create.input>;
-export type ProductUpdateInput = z.infer<typeof api.products.update.input>;

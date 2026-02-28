@@ -1,148 +1,140 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
+import session from "express-session";
+
+declare module "express-session" {
+  interface SessionData {
+    userId: number;
+    storeId: number;
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
 
+  app.use(session({
+    secret: process.env.SESSION_SECRET || "hora-secret",
+    resave: false,
+    saveUninitialized: false,
+    store: storage.sessionStore,
+    cookie: { secure: false } // Set to true if using HTTPS
+  }));
+
+  const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    next();
+  };
+
+  // Auth
+  app.post(api.auth.register.path, async (req, res) => {
+    try {
+      const input = api.auth.register.input.parse(req.body);
+      const store = await storage.createStore({ name: input.storeName });
+      const user = await storage.createUser({
+        storeId: store.id,
+        username: input.username,
+        password: input.password, // In a real app, hash this!
+        name: input.name,
+        role: 'admin'
+      });
+      req.session.userId = user.id;
+      req.session.storeId = store.id;
+      res.status(201).json(user);
+    } catch (err) {
+      res.status(400).json({ message: "Registration failed" });
+    }
+  });
+
+  app.post(api.auth.login.path, async (req, res) => {
+    const input = api.auth.login.input.parse(req.body);
+    const user = await storage.getUserByUsername(input.username);
+    if (!user || user.password !== input.password) {
+      return res.status(401).json({ message: "Invalid credentials" });
+    }
+    req.session.userId = user.id;
+    req.session.storeId = user.storeId!;
+    res.json(user);
+  });
+
+  app.get(api.auth.me.path, requireAuth, async (req, res) => {
+    const user = await storage.getUser(req.session.userId!);
+    res.json(user);
+  });
+
   // Products
-  app.get(api.products.list.path, async (req, res) => {
-    const items = await storage.getProducts();
+  app.get(api.products.list.path, requireAuth, async (req, res) => {
+    const items = await storage.getProducts(req.session.storeId!);
     res.json(items);
   });
 
-  app.get(api.products.get.path, async (req, res) => {
-    const item = await storage.getProduct(Number(req.params.id));
-    if (!item) return res.status(404).json({ message: "Product not found" });
+  app.post(api.products.create.path, requireAuth, async (req, res) => {
+    const input = api.products.create.input.parse(req.body);
+    const item = await storage.createProduct(req.session.storeId!, input);
+    res.status(201).json(item);
+  });
+
+  app.put(api.products.update.path, requireAuth, async (req, res) => {
+    const id = Number(req.params.id);
+    const input = api.products.update.input.parse(req.body);
+    const item = await storage.updateProduct(id, input);
     res.json(item);
   });
 
-  app.post(api.products.create.path, async (req, res) => {
-    try {
-      const input = api.products.create.input.parse(req.body);
-      const item = await storage.createProduct(input);
-      res.status(201).json(item);
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
-      }
-      throw err;
-    }
-  });
-
-  app.put(api.products.update.path, async (req, res) => {
-    try {
-      const id = Number(req.params.id);
-      const input = api.products.update.input.parse(req.body);
-      
-      const existing = await storage.getProduct(id);
-      if (!existing) return res.status(404).json({ message: "Product not found" });
-
-      const item = await storage.updateProduct(id, input);
-      res.status(200).json(item);
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        return res.status(400).json({
-          message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
-        });
-      }
-      throw err;
-    }
-  });
-
-  app.delete(api.products.delete.path, async (req, res) => {
-    const id = Number(req.params.id);
-    const existing = await storage.getProduct(id);
-    if (!existing) return res.status(404).json({ message: "Product not found" });
-
-    await storage.deleteProduct(id);
+  app.delete(api.products.delete.path, requireAuth, async (req, res) => {
+    await storage.deleteProduct(Number(req.params.id));
     res.status(204).send();
   });
 
-  // Dashboard Stats
-  app.get(api.dashboard.stats.path, async (req, res) => {
-    const items = await storage.getProducts();
-    const totalItems = items.length;
-    const lowStockCount = items.filter(i => i.status === 'Low Stock' || i.stockLevel < 10).length;
-    const totalValue = items.reduce((acc, item) => acc + (item.price * item.stockLevel), 0);
-    // Mock pending orders count
-    const pendingOrders = 12;
+  // Sales & Receipts
+  app.post(api.sales.create.path, requireAuth, async (req, res) => {
+    try {
+      const input = api.sales.create.input.parse(req.body);
+      const sale = await storage.createSale(req.session.storeId!, req.session.userId!, input);
+      res.status(201).json(sale);
+    } catch (err: any) {
+      res.status(400).json({ message: err.message });
+    }
+  });
 
+  app.get(api.sales.getReceipt.path, requireAuth, async (req, res) => {
+    const sale = await storage.getSale(Number(req.params.id));
+    if (!sale || sale.storeId !== req.session.storeId) {
+      return res.status(404).json({ message: "Sale not found" });
+    }
+    const items = await storage.getSaleItems(sale.id);
+    const store = await storage.getStore(sale.storeId);
     res.json({
-      totalItems,
-      lowStockCount,
-      totalValue,
-      pendingOrders
+      sale,
+      items: items.map(i => ({
+        id: i.id,
+        productName: i.productName,
+        quantity: i.quantity,
+        price: i.priceAtSale
+      })),
+      store
     });
   });
 
-  // Activities
-  app.get(api.dashboard.activities.path, async (req, res) => {
-    const recentActivities = await storage.getActivities();
-    res.json(recentActivities);
+  // Dashboard Stats
+  app.get(api.dashboard.stats.path, requireAuth, async (req, res) => {
+    const items = await storage.getProducts(req.session.storeId!);
+    const totalItems = items.length;
+    const lowStockCount = items.filter(i => i.stockLevel < 10).length;
+    const totalValue = items.reduce((acc, item) => acc + (item.price * item.stockLevel), 0);
+    res.json({ totalItems, lowStockCount, totalValue, pendingOrders: 0 });
   });
 
-  // Seed DB if empty
-  await seedDatabase();
+  app.get(api.dashboard.activities.path, requireAuth, async (req, res) => {
+    const acts = await storage.getActivities(req.session.storeId!);
+    res.json(acts);
+  });
 
   return httpServer;
-}
-
-async function seedDatabase() {
-  const existing = await storage.getProducts();
-  if (existing.length === 0) {
-    await storage.createProduct({
-      name: "Ergonomic Office Chair",
-      sku: "FURN-001",
-      category: "Furniture",
-      stockLevel: 45,
-      price: 19900, // $199.00
-      supplier: "OfficePro Inc.",
-      status: "In Stock"
-    });
-    await storage.createProduct({
-      name: "Wireless Mechanical Keyboard",
-      sku: "ELEC-002",
-      category: "Electronics",
-      stockLevel: 5,
-      price: 12900, // $129.00
-      supplier: "TechGizmo",
-      status: "Low Stock"
-    });
-    await storage.createProduct({
-      name: "Noise Cancelling Headphones",
-      sku: "ELEC-003",
-      category: "Electronics",
-      stockLevel: 0,
-      price: 24900, // $249.00
-      supplier: "AudioTech",
-      status: "Out of Stock"
-    });
-    await storage.createProduct({
-      name: "Standing Desk - Motorized",
-      sku: "FURN-004",
-      category: "Furniture",
-      stockLevel: 12,
-      price: 39900, // $399.00
-      supplier: "OfficePro Inc.",
-      status: "In Stock"
-    });
-    await storage.createProduct({
-      name: "1080p Web Camera",
-      sku: "ELEC-005",
-      category: "Electronics",
-      stockLevel: 100,
-      price: 5900, // $59.00
-      supplier: "TechGizmo",
-      status: "In Stock"
-    });
-  }
 }
