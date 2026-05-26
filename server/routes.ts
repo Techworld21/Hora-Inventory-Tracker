@@ -220,6 +220,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.status(201).json({ ...user, password: undefined });
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
+  app.patch("/api/team/:id/permissions", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { permissions } = z.object({ permissions: z.array(z.string()) }).parse(req.body);
+      const member = await storage.getUser(id);
+      if (!member || member.storeId !== req.session.storeId) return res.status(404).json({ message: "Not found" });
+      if (member.role === "admin") return res.status(400).json({ message: "Cannot restrict admin permissions" });
+      await storage.updateUserPermissions(id, permissions);
+      res.json({ ok: true });
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
   app.delete(api.team.delete.path, requireAuth, async (req, res) => {
     const id = Number(req.params.id);
     if (id === req.session.userId) return res.status(400).json({ message: "Cannot remove yourself" });

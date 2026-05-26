@@ -12,21 +12,14 @@ import { Badge } from "@/components/ui/badge";
 import { useProducts } from "@/hooks/use-products";
 import { useDashboardStats } from "@/hooks/use-dashboard";
 
-const adminItems = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Inventory", url: "/inventory", icon: Package },
-  { title: "Sales", url: "/sales", icon: ShoppingCart },
-  { title: "Customers", url: "/customers", icon: UserCircle },
-  { title: "Reports", url: "/reports", icon: BarChart3 },
-  { title: "Team", url: "/team", icon: Users },
-  { title: "Settings", url: "/settings", icon: Settings },
-];
-
-const agentItems = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Sales", url: "/sales", icon: ShoppingCart },
-  { title: "Inventory", url: "/inventory", icon: Package },
-  { title: "Customers", url: "/customers", icon: UserCircle },
+const allItems = [
+  { title: "Dashboard", url: "/", icon: LayoutDashboard, key: "dashboard" },
+  { title: "Inventory", url: "/inventory", icon: Package, key: "inventory" },
+  { title: "Sales", url: "/sales", icon: ShoppingCart, key: "sales" },
+  { title: "Customers", url: "/customers", icon: UserCircle, key: "customers" },
+  { title: "Reports", url: "/reports", icon: BarChart3, key: "reports" },
+  { title: "Team", url: "/team", icon: Users, key: "team" },
+  { title: "Settings", url: "/settings", icon: Settings, key: "settings" },
 ];
 
 export function AppSidebar() {
@@ -36,7 +29,12 @@ export function AppSidebar() {
   const [, setLocation] = useWouterLocation();
   const { data: stats } = useDashboardStats();
 
-  const items = user?.role === "admin" ? adminItems : agentItems;
+  const items = user?.role === "admin"
+    ? allItems
+    : allItems.filter(item => {
+        if (item.key === "team" || item.key === "settings") return false;
+        return (user?.permissions ?? ["dashboard", "sales", "inventory", "customers"]).includes(item.key);
+      });
   const lowStockCount = stats?.lowStockCount || 0;
 
   const handleLogout = async () => {

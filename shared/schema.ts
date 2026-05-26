@@ -18,6 +18,7 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   role: text("role").notNull().default("agent"),
   name: text("name").notNull(),
+  permissions: text("permissions").array().notNull().default(["dashboard", "sales", "inventory", "customers"]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
