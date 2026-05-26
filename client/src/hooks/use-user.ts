@@ -9,7 +9,7 @@ export function useUser() {
     queryKey: [api.auth.me.path],
     queryFn: async () => {
       try {
-        const res = await fetch(api.auth.me.path);
+        const res = await fetch(api.auth.me.path, { credentials: "include" });
         if (res.status === 401) return null;
         if (!res.ok) throw new Error("Failed to fetch user");
         return res.json();

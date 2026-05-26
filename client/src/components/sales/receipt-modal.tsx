@@ -1,94 +1,109 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/card";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Separator } from "@/components/ui/separator";
+import { Printer, Mail, X } from "lucide-react";
 import { format } from "date-fns";
+import { useEmailReceipt } from "@/hooks/use-sales";
+import type { SaleWithItems } from "@shared/schema";
 
-interface Receipt {
-  sale: {
-    id: number;
-    customerName: string;
-    totalAmount: number;
-    taxAmount: number;
-    createdAt: string;
-  };
-  items: {
-    productName: string;
-    quantity: number;
-    price: number;
-  }[];
-  store: {
-    name: string;
-    address: string;
-    phone: string;
-  };
+interface Props {
+  receipt: SaleWithItems | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
 }
 
-export function ReceiptModal({ receipt, open, onOpenChange }: { receipt: Receipt, open: boolean, onOpenChange: (open: boolean) => void }) {
-  const handlePrint = () => {
-    window.print();
+export function ReceiptModal({ receipt, open, onOpenChange }: Props) {
+  const [emailMode, setEmailMode] = useState(false);
+  const [email, setEmail] = useState("");
+  const { mutate: emailReceipt, isPending } = useEmailReceipt();
+
+  if (!receipt) return null;
+  const { sale, items, store } = receipt;
+  const subtotal = sale.totalAmount - sale.taxAmount;
+
+  const handlePrint = () => window.print();
+
+  const handleEmail = () => {
+    if (!email) return;
+    emailReceipt({ saleId: sale.id, email });
+    setEmailMode(false);
+    setEmail("");
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md print:shadow-none print:border-none">
-        <div id="receipt-content" className="p-4 space-y-4">
-          <div className="text-center">
-            <h2 className="text-xl font-bold">{receipt.store.name}</h2>
-            <p className="text-sm text-muted-foreground">{receipt.store.address}</p>
-            <p className="text-sm text-muted-foreground">{receipt.store.phone}</p>
-          </div>
-          
-          <div className="border-t border-b py-2 space-y-1">
-            <div className="flex justify-between text-sm">
-              <span>Receipt #: {receipt.sale.id}</span>
-              <span>{format(new Date(receipt.sale.createdAt), "dd/MM/yyyy HH:mm")}</span>
-            </div>
-            <p className="text-sm">Customer: {receipt.sale.customerName}</p>
-          </div>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Receipt #{sale.id}</DialogTitle>
+        </DialogHeader>
 
+        <div className="space-y-4 text-sm" id="receipt-printable">
+          {/* Store Header */}
+          <div className="text-center space-y-0.5">
+            <p className="font-bold text-base">{store?.name}</p>
+            {store?.address && <p className="text-muted-foreground">{store.address}</p>}
+            {store?.phone && <p className="text-muted-foreground">{store.phone}</p>}
+          </div>
+          <Separator />
+          <div className="flex justify-between text-muted-foreground">
+            <span>Date: {format(new Date(sale.createdAt), "dd MMM yyyy, h:mm a")}</span>
+            <span>#{sale.id}</span>
+          </div>
+          <p><span className="text-muted-foreground">Customer:</span> {sale.customerName}</p>
+          <Separator />
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
-                <TableHead className="text-right">Price</TableHead>
+                <TableHead className="pl-0">Item</TableHead>
+                <TableHead className="text-center">Qty</TableHead>
+                <TableHead className="text-right pr-0">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {receipt.items.map((item, i) => (
+              {items.map((item, i) => (
                 <TableRow key={i}>
-                  <TableCell>{item.productName}</TableCell>
-                  <TableCell className="text-right">{item.quantity}</TableCell>
-                  <TableCell className="text-right">${(item.price / 100).toFixed(2)}</TableCell>
+                  <TableCell className="pl-0 py-1.5">{item.productName}</TableCell>
+                  <TableCell className="text-center py-1.5">{item.quantity}</TableCell>
+                  <TableCell className="text-right pr-0 py-1.5">${((item.price * item.quantity) / 100).toFixed(2)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-
-          <div className="space-y-1 border-t pt-2">
-            <div className="flex justify-between text-sm">
-              <span>Subtotal:</span>
-              <span>${((receipt.sale.totalAmount - receipt.sale.taxAmount) / 100).toFixed(2)}</span>
+          <Separator />
+          <div className="space-y-1">
+            <div className="flex justify-between text-muted-foreground">
+              <span>Subtotal</span><span>${(subtotal / 100).toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span>Tax (10%):</span>
-              <span>${(receipt.sale.taxAmount / 100).toFixed(2)}</span>
+            <div className="flex justify-between text-muted-foreground">
+              <span>Tax (10%)</span><span>${(sale.taxAmount / 100).toFixed(2)}</span>
             </div>
-            <div className="flex justify-between font-bold text-lg">
-              <span>Total:</span>
-              <span>${(receipt.sale.totalAmount / 100).toFixed(2)}</span>
+            <div className="flex justify-between font-bold text-base">
+              <span>Total</span><span>${(sale.totalAmount / 100).toFixed(2)}</span>
             </div>
           </div>
+          <Separator />
+          <p className="text-center text-muted-foreground text-xs">Thank you for your purchase!</p>
+        </div>
 
-          <div className="text-center text-xs text-muted-foreground pt-4 print:hidden">
-            <p>Thank you for your business!</p>
+        {emailMode ? (
+          <div className="flex gap-2 mt-2">
+            <Input placeholder="customer@email.com" value={email} onChange={e => setEmail(e.target.value)} className="flex-1" />
+            <Button onClick={handleEmail} disabled={isPending || !email}>Send</Button>
+            <Button variant="ghost" size="icon" onClick={() => setEmailMode(false)}><X className="w-4 h-4" /></Button>
           </div>
-        </div>
-
-        <div className="flex gap-2 justify-end print:hidden">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          <Button onClick={handlePrint}>Print Receipt</Button>
-        </div>
+        ) : (
+          <div className="flex gap-2 mt-2">
+            <Button variant="outline" className="flex-1 gap-2" onClick={() => setEmailMode(true)}>
+              <Mail className="w-4 h-4" /> Email
+            </Button>
+            <Button className="flex-1 gap-2" onClick={handlePrint}>
+              <Printer className="w-4 h-4" /> Print
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
