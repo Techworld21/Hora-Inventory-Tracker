@@ -21,11 +21,34 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const customers = pgTable("customers", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id),
+  name: text("name").notNull(),
+  email: text("email").default(""),
+  phone: text("phone").default(""),
+  totalSpent: integer("total_spent").notNull().default(0),
+  visitCount: integer("visit_count").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const discounts = pgTable("discounts", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id),
+  code: text("code").notNull(),
+  type: text("type").notNull().default("percentage"),
+  value: integer("value").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const products = pgTable("products", {
   id: serial("id").primaryKey(),
   storeId: integer("store_id").references(() => stores.id),
   name: text("name").notNull(),
   sku: text("sku").notNull(),
+  barcode: text("barcode").default(""),
+  imageUrl: text("image_url").default(""),
   category: text("category").notNull(),
   stockLevel: integer("stock_level").notNull().default(0),
   price: integer("price").notNull(),
@@ -38,7 +61,10 @@ export const sales = pgTable("sales", {
   id: serial("id").primaryKey(),
   storeId: integer("store_id").references(() => stores.id),
   userId: integer("user_id").references(() => users.id),
+  customerId: integer("customer_id").references(() => customers.id),
   customerName: text("customer_name").default("Walk-in Customer"),
+  discountCode: text("discount_code").default(""),
+  discountAmount: integer("discount_amount").notNull().default(0),
   totalAmount: integer("total_amount").notNull(),
   taxAmount: integer("tax_amount").notNull().default(0),
   status: text("status").notNull().default("completed"),
@@ -63,7 +89,7 @@ export const activities = pgTable("activities", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-// Insert schemas — storeId/userId always injected server-side
+// Insert schemas
 export const insertProductSchema = createInsertSchema(products).omit({
   id: true, lastUpdated: true, status: true, storeId: true,
 });
@@ -72,9 +98,13 @@ export const insertActivitySchema = createInsertSchema(activities).omit({
 });
 export const insertStoreSchema = createInsertSchema(stores).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, storeId: true, totalSpent: true, visitCount: true, createdAt: true });
+export const insertDiscountSchema = createInsertSchema(discounts).omit({ id: true, storeId: true, createdAt: true });
 
 export type Store = typeof stores.$inferSelect;
 export type User = typeof users.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type Discount = typeof discounts.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Sale = typeof sales.$inferSelect;
 export type SaleItem = typeof saleItems.$inferSelect;
@@ -84,9 +114,8 @@ export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type InsertActivity = z.infer<typeof insertActivitySchema>;
 export type InsertStore = z.infer<typeof insertStoreSchema>;
 export type InsertUser = z.infer<typeof insertUserSchema>;
-
-export type CreateProductRequest = InsertProduct;
-export type UpdateProductRequest = Partial<InsertProduct>;
+export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
+export type InsertDiscount = z.infer<typeof insertDiscountSchema>;
 
 export interface SaleWithItems {
   sale: Sale;

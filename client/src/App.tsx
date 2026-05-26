@@ -14,6 +14,7 @@ import Inventory from "@/pages/inventory";
 import Sales from "@/pages/sales";
 import Reports from "@/pages/reports";
 import Team from "@/pages/team";
+import Customers from "@/pages/customers";
 import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
@@ -44,6 +45,7 @@ function Router() {
         <Route path="/" component={Dashboard} />
         <Route path="/inventory" component={Inventory} />
         <Route path="/sales" component={Sales} />
+        <Route path="/customers" component={Customers} />
         <Route path="/reports" component={Reports} />
         <Route path="/team" component={Team} />
         <Route path="/settings" component={Settings} />

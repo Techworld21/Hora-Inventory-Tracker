@@ -3,17 +3,20 @@ import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarHeader, SidebarFooter,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Package, ShoppingCart, BarChart3, Users, Settings, PackageOpen, LogOut } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingCart, BarChart3, Users, Settings, PackageOpen, LogOut, UserCircle, AlertTriangle } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation as useWouterLocation } from "wouter";
 import { api } from "@shared/routes";
 import { Badge } from "@/components/ui/badge";
+import { useProducts } from "@/hooks/use-products";
+import { useDashboardStats } from "@/hooks/use-dashboard";
 
 const adminItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Inventory", url: "/inventory", icon: Package },
   { title: "Sales", url: "/sales", icon: ShoppingCart },
+  { title: "Customers", url: "/customers", icon: UserCircle },
   { title: "Reports", url: "/reports", icon: BarChart3 },
   { title: "Team", url: "/team", icon: Users },
   { title: "Settings", url: "/settings", icon: Settings },
@@ -23,6 +26,7 @@ const agentItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Sales", url: "/sales", icon: ShoppingCart },
   { title: "Inventory", url: "/inventory", icon: Package },
+  { title: "Customers", url: "/customers", icon: UserCircle },
 ];
 
 export function AppSidebar() {
@@ -30,8 +34,10 @@ export function AppSidebar() {
   const { user } = useUser();
   const qc = useQueryClient();
   const [, setLocation] = useWouterLocation();
+  const { data: stats } = useDashboardStats();
 
   const items = user?.role === "admin" ? adminItems : agentItems;
+  const lowStockCount = stats?.lowStockCount || 0;
 
   const handleLogout = async () => {
     await fetch(api.auth.logout.path, { method: "POST", credentials: "include" });
@@ -52,19 +58,23 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent className="px-3 py-4">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            Menu
-          </SidebarGroupLabel>
+          <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Menu</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {items.map((item) => {
                 const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
                 return (
                   <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild isActive={isActive} className={`mb-1 rounded-lg h-10 ${isActive ? "bg-primary text-primary-foreground font-medium" : "text-sidebar-foreground"}`}>
+                    <SidebarMenuButton asChild isActive={isActive}
+                      className={`mb-1 rounded-lg h-10 ${isActive ? "bg-primary text-primary-foreground font-medium" : "text-sidebar-foreground"}`}>
                       <Link href={item.url} className="flex items-center gap-3 px-3">
-                        <item.icon className={`w-4 h-4 ${isActive ? "text-primary-foreground" : "text-muted-foreground"}`} />
-                        <span>{item.title}</span>
+                        <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-primary-foreground" : "text-muted-foreground"}`} />
+                        <span className="flex-1">{item.title}</span>
+                        {item.url === "/inventory" && lowStockCount > 0 && (
+                          <Badge className={`text-[10px] h-5 px-1.5 ${isActive ? "bg-white/20 text-white" : "bg-amber-500/15 text-amber-600 border-amber-200"}`} variant="outline">
+                            {lowStockCount}
+                          </Badge>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -73,6 +83,18 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {lowStockCount > 0 && (
+          <div className="mt-4 mx-1 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <div>
+                <p className="text-xs font-semibold">{lowStockCount} item{lowStockCount !== 1 ? "s" : ""} low on stock</p>
+                <Link href="/inventory" className="text-xs underline underline-offset-2">View inventory →</Link>
+              </div>
+            </div>
+          </div>
+        )}
       </SidebarContent>
       <SidebarFooter className="border-t border-border/50 p-3">
         <div className="flex items-center gap-3 px-2 py-2">
@@ -83,7 +105,7 @@ export function AppSidebar() {
             <p className="text-sm font-medium truncate">{user?.name}</p>
             <Badge variant="secondary" className="text-[10px] h-4 mt-0.5 capitalize">{user?.role}</Badge>
           </div>
-          <button onClick={handleLogout} className="text-muted-foreground hover-elevate p-1 rounded-md" title="Logout">
+          <button onClick={handleLogout} className="text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors" title="Logout">
             <LogOut className="w-4 h-4" />
           </button>
         </div>
