@@ -1,23 +1,11 @@
 import { db } from "./db";
 import {
-  products,
-  activities,
-  stores,
-  users,
-  sales,
-  saleItems,
-  type Product,
-  type InsertProduct,
-  type Activity,
-  type InsertActivity,
-  type Store,
-  type InsertStore,
-  type User,
-  type InsertUser,
-  type Sale,
-  type SaleItem
+  products, activities, stores, users, sales, saleItems,
+  type Product, type InsertProduct, type Activity, type InsertActivity,
+  type Store, type InsertStore, type User, type InsertUser,
+  type Sale, type SaleItem,
 } from "@shared/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
@@ -26,177 +14,161 @@ const PostgresSessionStore = connectPgSimple(session);
 
 export interface IStorage {
   sessionStore: session.Store;
-  
+  // Store
   getStore(id: number): Promise<Store | undefined>;
   createStore(store: InsertStore): Promise<Store>;
-  
+  updateStore(id: number, data: Partial<InsertStore>): Promise<Store>;
+  // Users / Team
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
-  
+  getTeam(storeId: number): Promise<User[]>;
+  deleteUser(id: number): Promise<void>;
+  // Products
   getProducts(storeId: number): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
   createProduct(storeId: number, product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product>;
   deleteProduct(id: number): Promise<void>;
-  
-  createSale(storeId: number, userId: number, data: { customerName?: string; items: { productId: number; quantity: number }[] }): Promise<Sale>;
+  // Sales
+  getSales(storeId: number): Promise<any[]>;
   getSale(id: number): Promise<Sale | undefined>;
-  getSaleItems(saleId: number): Promise<(SaleItem & { productName: string })[]>;
-  
+  getSaleItems(saleId: number): Promise<{ id: number; productName: string; quantity: number; price: number }[]>;
+  createSale(storeId: number, userId: number, data: { customerName?: string; items: { productId: number; quantity: number }[] }): Promise<Sale>;
+  // Activities
   getActivities(storeId: number): Promise<Activity[]>;
   createActivity(storeId: number, activity: InsertActivity): Promise<Activity>;
 }
 
 export class DatabaseStorage implements IStorage {
   sessionStore: session.Store;
-
   constructor() {
-    this.sessionStore = new PostgresSessionStore({
-      pool,
-      createTableIfMissing: true,
-    });
+    this.sessionStore = new PostgresSessionStore({ pool, createTableIfMissing: true });
   }
 
   async getStore(id: number): Promise<Store | undefined> {
-    const [store] = await db.select().from(stores).where(eq(stores.id, id));
-    return store;
+    const [s] = await db.select().from(stores).where(eq(stores.id, id));
+    return s;
   }
-
-  async createStore(insertStore: InsertStore): Promise<Store> {
-    const [store] = await db.insert(stores).values(insertStore).returning();
-    return store;
+  async createStore(data: InsertStore): Promise<Store> {
+    const [s] = await db.insert(stores).values(data).returning();
+    return s;
+  }
+  async updateStore(id: number, data: Partial<InsertStore>): Promise<Store> {
+    const [s] = await db.update(stores).set(data).where(eq(stores.id, id)).returning();
+    return s;
   }
 
   async getUser(id: number): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.id, id));
-    return user;
+    const [u] = await db.select().from(users).where(eq(users.id, id));
+    return u;
   }
-
   async getUserByUsername(username: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.username, username));
-    return user;
+    const [u] = await db.select().from(users).where(eq(users.username, username));
+    return u;
   }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db.insert(users).values(insertUser).returning();
-    return user;
+  async createUser(data: InsertUser): Promise<User> {
+    const [u] = await db.insert(users).values(data).returning();
+    return u;
+  }
+  async getTeam(storeId: number): Promise<User[]> {
+    return await db.select().from(users).where(eq(users.storeId, storeId)).orderBy(desc(users.createdAt));
+  }
+  async deleteUser(id: number): Promise<void> {
+    await db.delete(users).where(eq(users.id, id));
   }
 
   async getProducts(storeId: number): Promise<Product[]> {
     return await db.select().from(products).where(eq(products.storeId, storeId)).orderBy(desc(products.id));
   }
-
   async getProduct(id: number): Promise<Product | undefined> {
-    const [product] = await db.select().from(products).where(eq(products.id, id));
-    return product;
+    const [p] = await db.select().from(products).where(eq(products.id, id));
+    return p;
   }
-
-  async createProduct(storeId: number, insertProduct: InsertProduct): Promise<Product> {
-    const [product] = await db.insert(products).values({ ...insertProduct, storeId }).returning();
-    await this.createActivity(storeId, {
-      productId: product.id,
-      action: 'Added',
-      details: `Added new product: ${product.name}`,
-      storeId
-    });
-    return product;
+  async createProduct(storeId: number, data: InsertProduct): Promise<Product> {
+    const [p] = await db.insert(products).values({ ...data, storeId }).returning();
+    await this.createActivity(storeId, { productId: p.id, action: "Added", details: `Added product: ${p.name}` });
+    return p;
   }
-
-  async updateProduct(id: number, updateData: Partial<InsertProduct>): Promise<Product> {
-    const [product] = await db
-      .update(products)
-      .set({ ...updateData, lastUpdated: new Date() })
-      .where(eq(products.id, id))
-      .returning();
-    if (product && product.storeId) {
-      await this.createActivity(product.storeId, {
-        productId: product.id,
-        action: 'Updated',
-        details: `Updated product: ${product.name}`,
-        storeId: product.storeId
-      });
-    }
-    return product;
+  async updateProduct(id: number, data: Partial<InsertProduct>): Promise<Product> {
+    const [p] = await db.update(products).set({ ...data, lastUpdated: new Date() }).where(eq(products.id, id)).returning();
+    if (p?.storeId) await this.createActivity(p.storeId, { productId: p.id, action: "Updated", details: `Updated product: ${p.name}` });
+    return p;
   }
-
   async deleteProduct(id: number): Promise<void> {
-    const product = await this.getProduct(id);
-    if (product && product.storeId) {
+    const p = await this.getProduct(id);
+    if (p) {
       await db.delete(products).where(eq(products.id, id));
-      await this.createActivity(product.storeId, {
-        productId: id,
-        action: 'Deleted',
-        details: `Deleted product: ${product.name}`,
-        storeId: product.storeId
-      });
+      if (p.storeId) await this.createActivity(p.storeId, { productId: id, action: "Deleted", details: `Deleted product: ${p.name}` });
     }
   }
 
-  async createSale(storeId: number, userId: number, data: { customerName?: string; items: { productId: number; quantity: number }[] }): Promise<Sale> {
-    let totalAmount = 0;
-    const saleProducts = await Promise.all(data.items.map(async (item) => {
-      const p = await this.getProduct(item.productId);
-      if (!p) throw new Error(`Product ${item.productId} not found`);
-      totalAmount += p.price * item.quantity;
-      return { product: p, quantity: item.quantity };
-    }));
-
-    const taxAmount = Math.round(totalAmount * 0.1); // 10% tax example
-
-    const [sale] = await db.insert(sales).values({
-      storeId,
-      userId,
-      customerName: data.customerName || "Walk-in Customer",
-      totalAmount: totalAmount + taxAmount,
-      taxAmount,
-      status: 'completed'
-    }).returning();
-
-    await Promise.all(saleProducts.map(async (item) => {
-      await db.insert(saleItems).values({
-        saleId: sale.id,
-        productId: item.product.id,
-        quantity: item.quantity,
-        priceAtSale: item.product.price
-      });
-      // Update stock
-      await this.updateProduct(item.product.id, {
-        stockLevel: Math.max(0, item.product.stockLevel - item.quantity)
-      });
-    }));
-
-    return sale;
+  async getSales(storeId: number): Promise<any[]> {
+    const result = await db
+      .select({
+        id: sales.id,
+        customerName: sales.customerName,
+        totalAmount: sales.totalAmount,
+        taxAmount: sales.taxAmount,
+        status: sales.status,
+        createdAt: sales.createdAt,
+        userId: sales.userId,
+        storeId: sales.storeId,
+        itemCount: sql<number>`count(${saleItems.id})`.as("item_count"),
+      })
+      .from(sales)
+      .leftJoin(saleItems, eq(saleItems.saleId, sales.id))
+      .where(eq(sales.storeId, storeId))
+      .groupBy(sales.id)
+      .orderBy(desc(sales.createdAt));
+    return result;
   }
 
   async getSale(id: number): Promise<Sale | undefined> {
-    const [sale] = await db.select().from(sales).where(eq(sales.id, id));
+    const [s] = await db.select().from(sales).where(eq(sales.id, id));
+    return s;
+  }
+
+  async getSaleItems(saleId: number): Promise<{ id: number; productName: string; quantity: number; price: number }[]> {
+    const items = await db.select().from(saleItems).where(eq(saleItems.saleId, saleId));
+    return items.map(i => ({ id: i.id, productName: i.productName, quantity: i.quantity, price: i.priceAtSale }));
+  }
+
+  async createSale(storeId: number, userId: number, data: { customerName?: string; items: { productId: number; quantity: number }[] }): Promise<Sale> {
+    let subtotal = 0;
+    const enriched: { product: Product; quantity: number }[] = [];
+    for (const item of data.items) {
+      const p = await this.getProduct(item.productId);
+      if (!p) throw new Error(`Product ${item.productId} not found`);
+      subtotal += p.price * item.quantity;
+      enriched.push({ product: p, quantity: item.quantity });
+    }
+    const taxAmount = Math.round(subtotal * 0.1);
+    const [sale] = await db.insert(sales).values({
+      storeId, userId,
+      customerName: data.customerName || "Walk-in Customer",
+      totalAmount: subtotal + taxAmount,
+      taxAmount,
+      status: "completed",
+    }).returning();
+
+    for (const { product, quantity } of enriched) {
+      await db.insert(saleItems).values({
+        saleId: sale.id, productId: product.id, productName: product.name,
+        quantity, priceAtSale: product.price,
+      });
+      await this.updateProduct(product.id, { stockLevel: Math.max(0, product.stockLevel - quantity) });
+    }
+    await this.createActivity(storeId, { action: "Sale", details: `Sale #${sale.id} — ${data.customerName || "Walk-in"} — $${((subtotal + taxAmount) / 100).toFixed(2)}` });
     return sale;
   }
 
-  async getSaleItems(saleId: number): Promise<(SaleItem & { productName: string })[]> {
-    const items = await db.select({
-      id: saleItems.id,
-      saleId: saleItems.saleId,
-      productId: saleItems.productId,
-      quantity: saleItems.quantity,
-      priceAtSale: saleItems.priceAtSale,
-      productName: products.name
-    })
-    .from(saleItems)
-    .leftJoin(products, eq(saleItems.productId, products.id))
-    .where(eq(saleItems.saleId, saleId));
-    
-    return items.map(i => ({ ...i, productName: i.productName || "Unknown Product" }));
-  }
-
   async getActivities(storeId: number): Promise<Activity[]> {
-    return await db.select().from(activities).where(eq(activities.storeId, storeId)).orderBy(desc(activities.createdAt)).limit(10);
+    return await db.select().from(activities).where(eq(activities.storeId, storeId)).orderBy(desc(activities.createdAt)).limit(20);
   }
-
-  async createActivity(storeId: number, activity: InsertActivity): Promise<Activity> {
-    const [act] = await db.insert(activities).values({ ...activity, storeId }).returning();
-    return act;
+  async createActivity(storeId: number, data: InsertActivity): Promise<Activity> {
+    const [a] = await db.insert(activities).values({ ...data, storeId }).returning();
+    return a;
   }
 }
 
