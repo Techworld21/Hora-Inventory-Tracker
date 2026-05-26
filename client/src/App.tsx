@@ -18,6 +18,7 @@ import Customers from "@/pages/customers";
 import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
+import ForgotPassword from "@/pages/forgot-password";
 
 function Router() {
   const { user, isLoading } = useUser();
@@ -34,6 +35,7 @@ function Router() {
     return (
       <Switch>
         <Route path="/register" component={Register} />
+        <Route path="/forgot-password" component={ForgotPassword} />
         <Route component={Login} />
       </Switch>
     );

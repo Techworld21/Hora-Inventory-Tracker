@@ -22,6 +22,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   getTeam(storeId: number): Promise<User[]>;
   deleteUser(id: number): Promise<void>;
+  updateUserPassword(id: number, password: string): Promise<void>;
   getCustomers(storeId: number): Promise<Customer[]>;
   createCustomer(storeId: number, data: InsertCustomer): Promise<Customer>;
   deleteCustomer(id: number): Promise<void>;
@@ -59,6 +60,7 @@ export class DatabaseStorage implements IStorage {
   async createUser(data: InsertUser) { const [u] = await db.insert(users).values(data).returning(); return u; }
   async getTeam(storeId: number) { return await db.select().from(users).where(eq(users.storeId, storeId)).orderBy(desc(users.createdAt)); }
   async deleteUser(id: number) { await db.delete(users).where(eq(users.id, id)); }
+  async updateUserPassword(id: number, password: string) { await db.update(users).set({ password }).where(eq(users.id, id)); }
 
   async getCustomers(storeId: number) { return await db.select().from(customers).where(eq(customers.storeId, storeId)).orderBy(desc(customers.createdAt)); }
   async createCustomer(storeId: number, data: InsertCustomer) { const [c] = await db.insert(customers).values({ ...data, storeId }).returning(); return c; }

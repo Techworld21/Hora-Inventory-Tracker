@@ -55,6 +55,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     req.session.destroy(() => res.json({ ok: true }));
   });
 
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { username, storeName, newPassword } = z.object({
+        username: z.string().min(1),
+        storeName: z.string().min(1),
+        newPassword: z.string().min(4),
+      }).parse(req.body);
+      const user = await storage.getUserByUsername(username);
+      if (!user || !user.storeId) return res.status(404).json({ message: "User not found" });
+      const store = await storage.getStore(user.storeId);
+      if (!store || store.name.toLowerCase() !== storeName.toLowerCase()) {
+        return res.status(400).json({ message: "Store name does not match" });
+      }
+      await storage.updateUserPassword(user.id, newPassword);
+      res.json({ ok: true });
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+
   // STORE
   app.get(api.store.get.path, requireAuth, async (req, res) => {
     const store = await storage.getStore(req.session.storeId!);

@@ -63,10 +63,11 @@ export default function Login() {
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full">Login</Button>
-              <p className="text-center text-sm text-muted-foreground">
-                Don't have a store? <Button variant="link" onClick={() => setLocation("/register")}>Register</Button>
-              </p>
+              <Button type="submit" className="w-full" data-testid="button-login">Login</Button>
+              <div className="flex justify-between items-center text-sm text-muted-foreground">
+                <span>Don't have a store? <Button variant="link" className="p-0 h-auto" onClick={() => setLocation("/register")}>Register</Button></span>
+                <Button variant="link" className="p-0 h-auto" onClick={() => setLocation("/forgot-password")}>Forgot password?</Button>
+              </div>
             </form>
           </Form>
         </CardContent>
