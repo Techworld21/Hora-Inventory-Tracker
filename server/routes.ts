@@ -40,7 +40,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const { username, password } = api.auth.login.input.parse(req.body);
       const user = await storage.getUserByUsername(username);
       if (!user || user.password !== password) return res.status(401).json({ message: "Invalid credentials" });
-      req.session.userId = user.id; req.session.storeId = user.storeId!;
+      req.session.userId = user.id;
+      req.session.storeId = user.storeId || 0;
       res.json(user);
     } catch { res.status(400).json({ message: "Login failed" }); }
   });
@@ -302,6 +303,69 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // AUDIT LOG
   app.get("/api/audit-log", requireAuth, async (req, res) => { res.json(await storage.getActivities(req.session.storeId!, 200)); });
+
+  // SUPPORT MESSAGES (store users)
+  app.get("/api/support", requireAuth, async (req, res) => {
+    const storeId = req.session.storeId;
+    if (!storeId) return res.json([]);
+    res.json(await storage.getSupportMessages(storeId));
+  });
+  app.post("/api/support", requireAuth, async (req, res) => {
+    try {
+      const storeId = req.session.storeId;
+      if (!storeId) return res.status(400).json({ message: "No store" });
+      const { message } = z.object({ message: z.string().min(1) }).parse(req.body);
+      res.status(201).json(await storage.createSupportMessage(storeId, req.session.userId!, message, false));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.post("/api/support/read", requireAuth, async (req, res) => {
+    if (req.session.storeId) await storage.markSupportRead(req.session.storeId);
+    res.json({ ok: true });
+  });
+
+  // SUPER ADMIN
+  async function requireSuperAdmin(req: Request, res: Response, next: NextFunction) {
+    if (!req.session?.userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user || user.role !== "superadmin") return res.status(403).json({ message: "Forbidden" });
+    next();
+  }
+  app.get("/api/super-admin/setup-status", async (_req, res) => {
+    const admin = await storage.getSuperAdminUser();
+    res.json({ exists: !!admin });
+  });
+  app.post("/api/super-admin/setup", async (req, res) => {
+    try {
+      const existing = await storage.getSuperAdminUser();
+      if (existing) return res.status(400).json({ message: "Super admin already exists" });
+      const { username, password, name } = z.object({ username: z.string().min(3), password: z.string().min(6), name: z.string().min(1) }).parse(req.body);
+      if (await storage.getUserByUsername(username)) return res.status(400).json({ message: "Username already taken" });
+      const user = await storage.createSuperAdminUser(username, password, name);
+      req.session.userId = user.id; req.session.storeId = 0;
+      res.status(201).json(user);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.get("/api/super-admin/platform-stats", requireSuperAdmin, async (_req, res) => {
+    res.json(await storage.getPlatformStats());
+  });
+  app.get("/api/super-admin/stores", requireSuperAdmin, async (_req, res) => {
+    res.json(await storage.getAllStoresWithStats());
+  });
+  app.get("/api/super-admin/support", requireSuperAdmin, async (_req, res) => {
+    res.json(await storage.getAllSupportThreads());
+  });
+  app.get("/api/super-admin/support/:storeId/messages", requireSuperAdmin, async (req, res) => {
+    const storeId = Number(req.params.storeId);
+    const msgs = await storage.getSupportMessages(storeId);
+    await (storage as any).markAdminSupportRead(storeId);
+    res.json(msgs);
+  });
+  app.post("/api/super-admin/support/:storeId/reply", requireSuperAdmin, async (req, res) => {
+    try {
+      const { message } = z.object({ message: z.string().min(1) }).parse(req.body);
+      res.status(201).json(await storage.createSupportMessage(Number(req.params.storeId), null, message, true));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
 
   // DASHBOARD
   app.get(api.dashboard.stats.path, requireAuth, async (req, res) => {

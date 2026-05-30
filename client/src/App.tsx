@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -24,6 +24,8 @@ import Suppliers from "@/pages/suppliers";
 import PurchaseOrders from "@/pages/purchase-orders";
 import Shifts from "@/pages/shifts";
 import AuditLog from "@/pages/audit-log";
+import SuperAdmin from "@/pages/super-admin";
+import SuperAdminSetup from "@/pages/super-admin-setup";
 
 function Router() {
   const { user, isLoading } = useUser();
@@ -36,12 +38,29 @@ function Router() {
     );
   }
 
+  // Public setup page — always accessible
+  if (typeof window !== "undefined" && window.location.pathname === "/super-admin/setup") {
+    return <SuperAdminSetup />;
+  }
+
   if (!user) {
     return (
       <Switch>
+        <Route path="/super-admin/setup" component={SuperAdminSetup} />
         <Route path="/register" component={Register} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route component={Login} />
+      </Switch>
+    );
+  }
+
+  // Super admin — completely different layout
+  if (user.role === "superadmin") {
+    return (
+      <Switch>
+        <Route path="/super-admin" component={SuperAdmin} />
+        <Route path="/super-admin/setup" component={SuperAdminSetup} />
+        <Route component={() => { window.location.replace("/super-admin"); return null; }} />
       </Switch>
     );
   }

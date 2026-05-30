@@ -3,9 +3,16 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "./app-sidebar";
 import { TopHeader } from "./top-header";
 import { CmdPalette } from "@/components/cmd-palette";
+import { SupportChatWidget } from "@/components/support/chat-widget";
+import { useUser } from "@/hooks/use-user";
 
 export function Layout({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const { user } = useUser();
+
+  if (user?.role === "superadmin") {
+    return <>{children}</>;
+  }
 
   return (
     <SidebarProvider>
@@ -21,6 +28,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </div>
       <CmdPalette />
+      <SupportChatWidget />
     </SidebarProvider>
   );
 }

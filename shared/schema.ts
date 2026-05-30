@@ -171,13 +171,19 @@ export const returnItems = pgTable("return_items", {
   priceAtReturn: integer("price_at_return").notNull(),
 });
 
+export const supportMessages = pgTable("support_messages", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id),
+  userId: integer("user_id").references(() => users.id),
+  message: text("message").notNull(),
+  isFromAdmin: boolean("is_from_admin").default(false).notNull(),
+  read: boolean("read").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Insert schemas
-export const insertProductSchema = createInsertSchema(products).omit({
-  id: true, lastUpdated: true, status: true, storeId: true,
-});
-export const insertActivitySchema = createInsertSchema(activities).omit({
-  id: true, createdAt: true, storeId: true,
-});
+export const insertProductSchema = createInsertSchema(products).omit({ id: true, lastUpdated: true, status: true, storeId: true });
+export const insertActivitySchema = createInsertSchema(activities).omit({ id: true, createdAt: true, storeId: true });
 export const insertStoreSchema = createInsertSchema(stores).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, storeId: true, totalSpent: true, visitCount: true, loyaltyPoints: true, createdAt: true });
@@ -203,6 +209,7 @@ export type PurchaseOrderItem = typeof purchaseOrderItems.$inferSelect;
 export type Shift = typeof shifts.$inferSelect;
 export type Return = typeof returns.$inferSelect;
 export type ReturnItem = typeof returnItems.$inferSelect;
+export type SupportMessage = typeof supportMessages.$inferSelect;
 
 export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type InsertActivity = z.infer<typeof insertActivitySchema>;

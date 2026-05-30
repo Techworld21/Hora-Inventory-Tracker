@@ -2,11 +2,12 @@ import { db } from "./db";
 import {
   products, activities, stores, users, sales, saleItems, customers, discounts,
   suppliers, expenses, purchaseOrders, purchaseOrderItems, shifts, returns, returnItems,
+  supportMessages,
   type Product, type InsertProduct, type Activity, type InsertActivity,
   type Store, type InsertStore, type User, type InsertUser,
   type Sale, type Customer, type InsertCustomer, type Discount, type InsertDiscount,
   type Supplier, type InsertSupplier, type Expense, type InsertExpense,
-  type PurchaseOrder, type Shift, type Return,
+  type PurchaseOrder, type Shift, type Return, type SupportMessage,
 } from "@shared/schema";
 import { eq, desc, sql, and } from "drizzle-orm";
 import session from "express-session";
@@ -73,6 +74,16 @@ export interface IStorage {
   getTopSelling(storeId: number): Promise<{ productName: string; totalQty: number; totalRevenue: number }[]>;
   getActivities(storeId: number, limit?: number): Promise<Activity[]>;
   createActivity(storeId: number, activity: InsertActivity): Promise<Activity>;
+  // Support
+  getSupportMessages(storeId: number): Promise<SupportMessage[]>;
+  createSupportMessage(storeId: number, userId: number | null, message: string, isFromAdmin: boolean): Promise<SupportMessage>;
+  markSupportRead(storeId: number): Promise<void>;
+  getAllSupportThreads(): Promise<any[]>;
+  // Super admin
+  getAllStoresWithStats(): Promise<any[]>;
+  getPlatformStats(): Promise<{ totalStores: number; totalRevenue: number; totalSales: number; totalUsers: number }>;
+  getSuperAdminUser(): Promise<User | undefined>;
+  createSuperAdminUser(username: string, password: string, name: string): Promise<User>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -298,6 +309,71 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(activities).where(eq(activities.storeId, storeId)).orderBy(desc(activities.createdAt)).limit(limit);
   }
   async createActivity(storeId: number, data: InsertActivity) { const [a] = await db.insert(activities).values({ ...data, storeId }).returning(); return a; }
+
+  // SUPPORT MESSAGES
+  async getSupportMessages(storeId: number) {
+    return await db.select().from(supportMessages).where(eq(supportMessages.storeId, storeId)).orderBy(supportMessages.createdAt);
+  }
+  async createSupportMessage(storeId: number, userId: number | null, message: string, isFromAdmin: boolean) {
+    const [m] = await db.insert(supportMessages).values({ storeId, userId, message, isFromAdmin }).returning();
+    return m;
+  }
+  async markSupportRead(storeId: number) {
+    await db.update(supportMessages).set({ read: true })
+      .where(and(eq(supportMessages.storeId, storeId), eq(supportMessages.isFromAdmin, true)));
+  }
+  async markAdminSupportRead(storeId: number) {
+    await db.update(supportMessages).set({ read: true })
+      .where(and(eq(supportMessages.storeId, storeId), eq(supportMessages.isFromAdmin, false)));
+  }
+  async getAllSupportThreads() {
+    const storeIds = await db.selectDistinct({ storeId: supportMessages.storeId }).from(supportMessages);
+    const threads = await Promise.all(storeIds.map(async ({ storeId }) => {
+      if (!storeId) return null;
+      const [store] = await db.select().from(stores).where(eq(stores.id, storeId));
+      const [lastMsg] = await db.select().from(supportMessages).where(eq(supportMessages.storeId, storeId)).orderBy(desc(supportMessages.createdAt)).limit(1);
+      const [unread] = await db.select({ count: sql<number>`count(*)` }).from(supportMessages)
+        .where(and(eq(supportMessages.storeId, storeId), eq(supportMessages.isFromAdmin, false), eq(supportMessages.read, false)));
+      return { store, storeId, lastMessage: lastMsg || null, unreadCount: Number(unread?.count || 0) };
+    }));
+    return threads.filter(Boolean);
+  }
+
+  // SUPER ADMIN
+  async getAllStoresWithStats() {
+    const allStores = await db.select().from(stores).orderBy(desc(stores.createdAt));
+    return Promise.all(allStores.map(async (store) => {
+      const [userRow] = await db.select({ count: sql<number>`count(*)` }).from(users).where(eq(users.storeId, store.id));
+      const [salesRow] = await db.select({ count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${sales.totalAmount}),0)` }).from(sales).where(eq(sales.storeId, store.id));
+      const [prodRow] = await db.select({ count: sql<number>`count(*)` }).from(products).where(eq(products.storeId, store.id));
+      return {
+        ...store,
+        userCount: Number(userRow?.count || 0),
+        salesCount: Number(salesRow?.count || 0),
+        revenue: Number(salesRow?.total || 0),
+        productCount: Number(prodRow?.count || 0),
+      };
+    }));
+  }
+  async getPlatformStats() {
+    const [storeRow] = await db.select({ count: sql<number>`count(*)` }).from(stores);
+    const [userRow] = await db.select({ count: sql<number>`count(*)` }).from(users);
+    const [salesRow] = await db.select({ count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${sales.totalAmount}),0)` }).from(sales).where(eq(sales.status, "completed"));
+    return {
+      totalStores: Number(storeRow?.count || 0),
+      totalUsers: Number(userRow?.count || 0),
+      totalSales: Number(salesRow?.count || 0),
+      totalRevenue: Number(salesRow?.total || 0),
+    };
+  }
+  async getSuperAdminUser() {
+    const [u] = await db.select().from(users).where(eq(users.role, "superadmin"));
+    return u;
+  }
+  async createSuperAdminUser(username: string, password: string, name: string) {
+    const [u] = await db.insert(users).values({ storeId: null, username, password, name, role: "superadmin", permissions: [] }).returning();
+    return u;
+  }
 }
 
 export const storage = new DatabaseStorage();
