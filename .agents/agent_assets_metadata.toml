@@ -1,0 +1,13 @@
+uploads = []
+
+[[generated]]
+id = "biJob9qQOIva5m0Giy-oQ"
+uri = "file://attached_assets/hora-logo.png"
+type = "image"
+title = "hora inventory logo"
+
+[[outputs]]
+id = "QDrvZ5WQ6cNSQi3W9uLKA"
+uri = "file://attached_assets/hora-logo.png"
+type = "image"
+title = "Hora Logo"
