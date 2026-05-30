@@ -13,9 +13,10 @@ interface Props {
   receipt: SaleWithItems | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  onPrint?: () => void;
 }
 
-export function ReceiptModal({ receipt, open, onOpenChange }: Props) {
+export function ReceiptModal({ receipt, open, onOpenChange, onPrint }: Props) {
   const [emailMode, setEmailMode] = useState(false);
   const [email, setEmail] = useState("");
   const { mutate: emailReceipt, isPending } = useEmailReceipt();
@@ -24,7 +25,7 @@ export function ReceiptModal({ receipt, open, onOpenChange }: Props) {
   const { sale, items, store } = receipt;
   const subtotal = sale.totalAmount - sale.taxAmount;
 
-  const handlePrint = () => window.print();
+  const handlePrint = onPrint ?? (() => window.print());
 
   const handleEmail = () => {
     if (!email) return;
@@ -77,9 +78,19 @@ export function ReceiptModal({ receipt, open, onOpenChange }: Props) {
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span><span>${(subtotal / 100).toFixed(2)}</span>
             </div>
+            {(sale as any).discountAmount > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Discount</span><span>-${((sale as any).discountAmount / 100).toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-muted-foreground">
-              <span>Tax (10%)</span><span>${(sale.taxAmount / 100).toFixed(2)}</span>
+              <span>Tax</span><span>${(sale.taxAmount / 100).toFixed(2)}</span>
             </div>
+            {(sale as any).loyaltyPointsEarned > 0 && (
+              <div className="flex justify-between text-amber-600 text-xs">
+                <span>Loyalty pts earned</span><span>+{(sale as any).loyaltyPointsEarned} pts</span>
+              </div>
+            )}
             <div className="flex justify-between font-bold text-base">
               <span>Total</span><span>${(sale.totalAmount / 100).toFixed(2)}</span>
             </div>

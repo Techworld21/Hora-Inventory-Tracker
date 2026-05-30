@@ -1,0 +1,1 @@
+- [Hora feature decisions](hora-features.md) — loyalty points, tax, payment method, returns, scanner — key implementation rules

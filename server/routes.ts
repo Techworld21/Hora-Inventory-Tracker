@@ -27,7 +27,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const { storeName, username, password, name } = api.auth.register.input.parse(req.body);
       if (await storage.getUserByUsername(username)) return res.status(400).json({ message: "Username already taken" });
-      const store = await storage.createStore({ name: storeName, address: "", phone: "", email: "" });
+      const store = await storage.createStore({ name: storeName, address: "", phone: "", email: "", taxRate: 10 });
       const user = await storage.createUser({ storeId: store.id, username, password, name, role: "admin" });
       await seedStoreProducts(store.id);
       req.session.userId = user.id; req.session.storeId = store.id;
@@ -57,17 +57,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/auth/reset-password", async (req, res) => {
     try {
-      const { username, storeName, newPassword } = z.object({
-        username: z.string().min(1),
-        storeName: z.string().min(1),
-        newPassword: z.string().min(4),
-      }).parse(req.body);
+      const { username, storeName, newPassword } = z.object({ username: z.string().min(1), storeName: z.string().min(1), newPassword: z.string().min(4) }).parse(req.body);
       const user = await storage.getUserByUsername(username);
       if (!user || !user.storeId) return res.status(404).json({ message: "User not found" });
       const store = await storage.getStore(user.storeId);
-      if (!store || store.name.toLowerCase() !== storeName.toLowerCase()) {
-        return res.status(400).json({ message: "Store name does not match" });
-      }
+      if (!store || store.name.toLowerCase() !== storeName.toLowerCase()) return res.status(400).json({ message: "Store name does not match" });
       await storage.updateUserPassword(user.id, newPassword);
       res.json({ ok: true });
     } catch (e: any) { res.status(400).json({ message: e.message }); }
@@ -80,7 +74,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(store);
   });
   app.put(api.store.update.path, requireAuth, async (req, res) => {
-    const data = api.store.update.input.parse(req.body);
+    const data = z.object({ name: z.string().optional(), address: z.string().optional(), phone: z.string().optional(), email: z.string().optional(), taxRate: z.number().min(0).max(100).optional() }).parse(req.body);
     res.json(await storage.updateStore(req.session.storeId!, data));
   });
 
@@ -88,19 +82,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.get(api.products.list.path, requireAuth, async (req, res) => {
     res.json(await storage.getProducts(req.session.storeId!));
   });
-
   app.post(api.products.bulkImport.path, requireAuth, async (req, res) => {
     try {
       const { products: items } = api.products.bulkImport.input.parse(req.body);
       let imported = 0, failed = 0;
-      for (const item of items) {
-        try { await storage.createProduct(req.session.storeId!, item); imported++; }
-        catch { failed++; }
-      }
+      for (const item of items) { try { await storage.createProduct(req.session.storeId!, item); imported++; } catch { failed++; } }
       res.json({ imported, failed });
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
-
   app.post(api.products.create.path, requireAuth, async (req, res) => {
     try {
       const input = api.products.create.input.parse(req.body);
@@ -109,7 +98,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.status(201).json(item);
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
-
   app.put(api.products.update.path, requireAuth, async (req, res) => {
     try {
       const input = api.products.update.input.parse(req.body);
@@ -118,12 +106,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.json(item);
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
-
   app.delete(api.products.delete.path, requireAuth, async (req, res) => {
-    await storage.deleteProduct(Number(req.params.id));
-    res.status(204).send();
+    await storage.deleteProduct(Number(req.params.id)); res.status(204).send();
   });
-
   app.patch(api.products.restock.path, requireAuth, async (req, res) => {
     try {
       const { quantity } = api.products.restock.input.parse(req.body);
@@ -136,18 +121,28 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // CUSTOMERS
-  app.get(api.customers.list.path, requireAuth, async (req, res) => {
-    res.json(await storage.getCustomers(req.session.storeId!));
-  });
+  app.get(api.customers.list.path, requireAuth, async (req, res) => { res.json(await storage.getCustomers(req.session.storeId!)); });
   app.post(api.customers.create.path, requireAuth, async (req, res) => {
-    try {
-      const data = api.customers.create.input.parse(req.body);
-      res.status(201).json(await storage.createCustomer(req.session.storeId!, data));
-    } catch (e: any) { res.status(400).json({ message: e.message }); }
+    try { res.status(201).json(await storage.createCustomer(req.session.storeId!, api.customers.create.input.parse(req.body))); }
+    catch (e: any) { res.status(400).json({ message: e.message }); }
   });
   app.delete(api.customers.delete.path, requireAuth, async (req, res) => {
-    await storage.deleteCustomer(Number(req.params.id));
-    res.status(204).send();
+    await storage.deleteCustomer(Number(req.params.id)); res.status(204).send();
+  });
+
+  // SUPPLIERS
+  const supplierInput = z.object({ name: z.string().min(1), email: z.string().optional(), phone: z.string().optional(), address: z.string().optional(), notes: z.string().optional() });
+  app.get("/api/suppliers", requireAuth, async (req, res) => { res.json(await storage.getSuppliers(req.session.storeId!)); });
+  app.post("/api/suppliers", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createSupplier(req.session.storeId!, supplierInput.parse(req.body))); }
+    catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.put("/api/suppliers/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updateSupplier(Number(req.params.id), supplierInput.parse(req.body))); }
+    catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.delete("/api/suppliers/:id", requireAuth, async (req, res) => {
+    await storage.deleteSupplier(Number(req.params.id)); res.status(204).send();
   });
 
   // DISCOUNTS
@@ -156,27 +151,25 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const discount = await storage.getDiscountByCode(req.session.storeId!, code);
     res.json({ valid: !!(discount?.active), discount: discount || null });
   });
-  app.get(api.discounts.list.path, requireAuth, async (req, res) => {
-    res.json(await storage.getDiscounts(req.session.storeId!));
-  });
+  app.get(api.discounts.list.path, requireAuth, async (req, res) => { res.json(await storage.getDiscounts(req.session.storeId!)); });
   app.post(api.discounts.create.path, requireAuth, async (req, res) => {
-    try {
-      const data = api.discounts.create.input.parse(req.body);
-      res.status(201).json(await storage.createDiscount(req.session.storeId!, { ...data, active: data.active ?? true }));
-    } catch (e: any) { res.status(400).json({ message: e.message }); }
+    try { res.status(201).json(await storage.createDiscount(req.session.storeId!, { ...api.discounts.create.input.parse(req.body), active: true })); }
+    catch (e: any) { res.status(400).json({ message: e.message }); }
   });
   app.delete(api.discounts.delete.path, requireAuth, async (req, res) => {
-    await storage.deleteDiscount(Number(req.params.id));
-    res.status(204).send();
+    await storage.deleteDiscount(Number(req.params.id)); res.status(204).send();
   });
 
   // SALES
-  app.get(api.sales.list.path, requireAuth, async (req, res) => {
-    res.json(await storage.getSales(req.session.storeId!));
-  });
+  app.get(api.sales.list.path, requireAuth, async (req, res) => { res.json(await storage.getSales(req.session.storeId!)); });
   app.post(api.sales.create.path, requireAuth, async (req, res) => {
     try {
-      const input = api.sales.create.input.parse(req.body);
+      const input = z.object({
+        customerName: z.string().optional(), customerId: z.number().optional(),
+        discountCode: z.string().optional(), paymentMethod: z.string().optional(),
+        loyaltyPointsToRedeem: z.number().min(0).optional(),
+        items: z.array(z.object({ productId: z.number(), quantity: z.number().min(1) })).min(1),
+      }).parse(req.body);
       res.status(201).json(await storage.createSale(req.session.storeId!, req.session.userId!, input));
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
@@ -206,6 +199,73 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.json({ ok: true });
     } catch (e: any) { res.status(500).json({ message: e.message }); }
   });
+  app.post("/api/sales/:id/return", requireAuth, async (req, res) => {
+    try {
+      const data = z.object({
+        reason: z.string().min(1),
+        items: z.array(z.object({ productId: z.number(), productName: z.string(), quantity: z.number().min(1), priceAtReturn: z.number() })).min(1),
+      }).parse(req.body);
+      res.status(201).json(await storage.createReturn(req.session.storeId!, req.session.userId!, { saleId: Number(req.params.id), ...data }));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.get("/api/returns", requireAuth, async (req, res) => { res.json(await storage.getReturns(req.session.storeId!)); });
+
+  // EXPENSES
+  app.get("/api/expenses", requireAuth, async (req, res) => { res.json(await storage.getExpenses(req.session.storeId!)); });
+  app.post("/api/expenses", requireAuth, async (req, res) => {
+    try {
+      const data = z.object({ description: z.string().min(1), amount: z.number().min(0.01), category: z.string().min(1), date: z.string().optional() }).parse(req.body);
+      res.status(201).json(await storage.createExpense(req.session.storeId!, { description: data.description, category: data.category, amount: Math.round(data.amount * 100), date: data.date ? new Date(data.date) : new Date() }));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.delete("/api/expenses/:id", requireAuth, async (req, res) => {
+    await storage.deleteExpense(Number(req.params.id)); res.status(204).send();
+  });
+
+  // PURCHASE ORDERS
+  app.get("/api/purchase-orders", requireAuth, async (req, res) => { res.json(await storage.getPurchaseOrders(req.session.storeId!)); });
+  app.post("/api/purchase-orders", requireAuth, async (req, res) => {
+    try {
+      const data = z.object({
+        supplierId: z.number(), supplierName: z.string(), notes: z.string().optional(),
+        items: z.array(z.object({ productId: z.number(), productName: z.string(), quantity: z.number().min(1), costPrice: z.number().min(0) })).min(1),
+      }).parse(req.body);
+      const order = await storage.createPurchaseOrder(req.session.storeId!, {
+        ...data, items: data.items.map(i => ({ ...i, costPrice: Math.round(i.costPrice * 100) })),
+      });
+      res.status(201).json(order);
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.patch("/api/purchase-orders/:id/receive", requireAuth, async (req, res) => {
+    try { await storage.receivePurchaseOrder(Number(req.params.id)); res.json({ ok: true }); }
+    catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.patch("/api/purchase-orders/:id/cancel", requireAuth, async (req, res) => {
+    res.json(await storage.updatePurchaseOrderStatus(Number(req.params.id), "cancelled"));
+  });
+
+  // SHIFTS
+  app.get("/api/shifts/current", requireAuth, async (req, res) => {
+    res.json(await storage.getOpenShift(req.session.storeId!) || null);
+  });
+  app.get("/api/shifts", requireAuth, async (req, res) => { res.json(await storage.getShifts(req.session.storeId!)); });
+  app.post("/api/shifts/open", requireAuth, async (req, res) => {
+    try {
+      const existing = await storage.getOpenShift(req.session.storeId!);
+      if (existing) return res.status(400).json({ message: "A shift is already open" });
+      const { openingFloat } = z.object({ openingFloat: z.number().min(0) }).parse(req.body);
+      const user = await storage.getUser(req.session.userId!);
+      res.status(201).json(await storage.openShift(req.session.storeId!, req.session.userId!, user?.name || "Unknown", Math.round(openingFloat * 100)));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
+  app.post("/api/shifts/close", requireAuth, async (req, res) => {
+    try {
+      const { closingFloat, notes } = z.object({ closingFloat: z.number().min(0), notes: z.string().optional() }).parse(req.body);
+      const shift = await storage.getOpenShift(req.session.storeId!);
+      if (!shift) return res.status(400).json({ message: "No open shift found" });
+      res.json(await storage.closeShift(shift.id, Math.round(closingFloat * 100), notes || ""));
+    } catch (e: any) { res.status(400).json({ message: e.message }); }
+  });
 
   // TEAM
   app.get(api.team.list.path, requireAuth, async (req, res) => {
@@ -231,7 +291,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       res.json({ ok: true });
     } catch (e: any) { res.status(400).json({ message: e.message }); }
   });
-
   app.delete(api.team.delete.path, requireAuth, async (req, res) => {
     const id = Number(req.params.id);
     if (id === req.session.userId) return res.status(400).json({ message: "Cannot remove yourself" });
@@ -239,27 +298,28 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // REPORTS
-  app.get(api.reports.topSelling.path, requireAuth, async (req, res) => {
-    res.json(await storage.getTopSelling(req.session.storeId!));
-  });
+  app.get(api.reports.topSelling.path, requireAuth, async (req, res) => { res.json(await storage.getTopSelling(req.session.storeId!)); });
+
+  // AUDIT LOG
+  app.get("/api/audit-log", requireAuth, async (req, res) => { res.json(await storage.getActivities(req.session.storeId!, 200)); });
 
   // DASHBOARD
   app.get(api.dashboard.stats.path, requireAuth, async (req, res) => {
-    const [items, salesList] = await Promise.all([
+    const [items, salesList, expenseList] = await Promise.all([
       storage.getProducts(req.session.storeId!),
       storage.getSales(req.session.storeId!),
+      storage.getExpenses(req.session.storeId!),
     ]);
     res.json({
       totalItems: items.length,
       lowStockCount: items.filter(i => i.stockLevel < 10).length,
       totalValue: items.reduce((a, p) => a + p.price * p.stockLevel, 0),
       totalRevenue: salesList.reduce((a: number, s: any) => a + s.totalAmount, 0),
+      totalExpenses: expenseList.reduce((a: number, e: any) => a + e.amount, 0),
       salesCount: salesList.length,
     });
   });
-  app.get(api.dashboard.activities.path, requireAuth, async (req, res) => {
-    res.json(await storage.getActivities(req.session.storeId!));
-  });
+  app.get(api.dashboard.activities.path, requireAuth, async (req, res) => { res.json(await storage.getActivities(req.session.storeId!)); });
 
   await seedDemoStore();
   return httpServer;
@@ -269,25 +329,25 @@ async function seedStoreProducts(storeId: number) {
   const existing = await storage.getProducts(storeId);
   if (existing.length > 0) return;
   const items = [
-    { name: "Ergonomic Office Chair", sku: "FURN-001", barcode: "100000001", imageUrl: "", category: "Furniture", stockLevel: 45, price: 19900, supplier: "OfficePro Inc." },
-    { name: "Wireless Mechanical Keyboard", sku: "ELEC-002", barcode: "100000002", imageUrl: "", category: "Electronics", stockLevel: 5, price: 12900, supplier: "TechGizmo" },
-    { name: "Noise Cancelling Headphones", sku: "ELEC-003", barcode: "100000003", imageUrl: "", category: "Electronics", stockLevel: 0, price: 24900, supplier: "AudioTech" },
-    { name: "Standing Desk - Motorized", sku: "FURN-004", barcode: "100000004", imageUrl: "", category: "Furniture", stockLevel: 12, price: 39900, supplier: "OfficePro Inc." },
-    { name: "1080p Web Camera", sku: "ELEC-005", barcode: "100000005", imageUrl: "", category: "Electronics", stockLevel: 100, price: 5900, supplier: "TechGizmo" },
+    { name: "Ergonomic Office Chair", sku: "FURN-001", barcode: "100000001", imageUrl: "", category: "Furniture", variant: "", stockLevel: 45, price: 19900, supplier: "OfficePro Inc." },
+    { name: "Wireless Mechanical Keyboard", sku: "ELEC-002", barcode: "100000002", imageUrl: "", category: "Electronics", variant: "", stockLevel: 5, price: 12900, supplier: "TechGizmo" },
+    { name: "Noise Cancelling Headphones", sku: "ELEC-003", barcode: "100000003", imageUrl: "", category: "Electronics", variant: "", stockLevel: 0, price: 24900, supplier: "AudioTech" },
+    { name: "Standing Desk - Motorized", sku: "FURN-004", barcode: "100000004", imageUrl: "", category: "Furniture", variant: "", stockLevel: 12, price: 39900, supplier: "OfficePro Inc." },
+    { name: "1080p Web Camera", sku: "ELEC-005", barcode: "100000005", imageUrl: "", category: "Electronics", variant: "", stockLevel: 100, price: 5900, supplier: "TechGizmo" },
   ];
   for (const item of items) await storage.createProduct(storeId, item);
-  // Seed a demo discount
   await storage.createDiscount(storeId, { code: "SAVE10", type: "percentage", value: 10, active: true });
 }
 
 async function seedDemoStore() {
   const existing = await storage.getUserByUsername("admin");
   if (existing) return;
-  const store = await storage.createStore({ name: "Demo Store", address: "123 Main St", phone: "+1 555-0100", email: "demo@hora.app" });
+  const store = await storage.createStore({ name: "Demo Store", address: "123 Main St", phone: "+1 555-0100", email: "demo@hora.app", taxRate: 10 });
   await storage.createUser({ storeId: store.id, username: "admin", password: "admin123", name: "Admin User", role: "admin" });
   await storage.createUser({ storeId: store.id, username: "agent1", password: "agent123", name: "Jane Agent", role: "agent" });
   await seedStoreProducts(store.id);
-  // Seed sample customers
   await storage.createCustomer(store.id, { name: "Alice Johnson", email: "alice@example.com", phone: "+1 555-0201" });
   await storage.createCustomer(store.id, { name: "Bob Martinez", email: "bob@example.com", phone: "+1 555-0202" });
+  await storage.createSupplier(store.id, { name: "OfficePro Inc.", email: "orders@officepro.com", phone: "+1 555-0300", address: "456 Business Ave", notes: "Net 30 payment terms" });
+  await storage.createSupplier(store.id, { name: "TechGizmo", email: "supply@techgizmo.com", phone: "+1 555-0301", address: "789 Tech Blvd", notes: "Preferred supplier for electronics" });
 }

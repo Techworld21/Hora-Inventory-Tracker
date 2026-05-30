@@ -31,6 +31,7 @@ export function ProductForm({ product, onSubmit, isPending }: ProductFormProps) 
       barcode: product?.barcode || "",
       imageUrl: product?.imageUrl || "",
       category: product?.category || "Electronics",
+      variant: product?.variant || "",
       stockLevel: product?.stockLevel || 0,
       price: product ? product.price / 100 : 0,
       supplier: product?.supplier || "",
@@ -84,6 +85,13 @@ export function ProductForm({ product, onSubmit, isPending }: ProductFormProps) 
             <FormItem>
               <FormLabel>Barcode (optional)</FormLabel>
               <FormControl><Input placeholder="e.g. 123456789012" className="rounded-lg font-mono" {...field} /></FormControl>
+              <FormMessage />
+            </FormItem>
+          )} />
+          <FormField control={form.control} name="variant" render={({ field }) => (
+            <FormItem>
+              <FormLabel>Variant (optional)</FormLabel>
+              <FormControl><Input placeholder="e.g. Red / XL / 500ml" className="rounded-lg" {...field} /></FormControl>
               <FormMessage />
             </FormItem>
           )} />

@@ -30,7 +30,14 @@ export function useCreateSale() {
   const qc = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: async (data: { customerName?: string; items: { productId: number; quantity: number }[] }) => {
+    mutationFn: async (data: {
+      customerName?: string;
+      customerId?: number;
+      discountCode?: string;
+      paymentMethod?: string;
+      loyaltyPointsToRedeem?: number;
+      items: { productId: number; quantity: number }[];
+    }) => {
       const res = await fetch(api.sales.create.path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -43,8 +50,10 @@ export function useCreateSale() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [api.sales.list.path] });
       qc.invalidateQueries({ queryKey: [api.products.list.path] });
+      qc.invalidateQueries({ queryKey: [api.customers.list.path] });
       qc.invalidateQueries({ queryKey: [api.dashboard.stats.path] });
       qc.invalidateQueries({ queryKey: [api.dashboard.activities.path] });
+      qc.invalidateQueries({ queryKey: ["/api/shifts/current"] });
     },
     onError: (e: Error) => toast({ title: "Sale failed", description: e.message, variant: "destructive" }),
   });
@@ -70,4 +79,3 @@ export function useEmailReceipt() {
     onError: (e: Error) => toast({ title: "Email failed", description: e.message, variant: "destructive" }),
   });
 }
-

@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useTheme } from "@/lib/theme";
-import { Building2, Moon, Sun, Shield, Info } from "lucide-react";
+import { Building2, Moon, Sun, Shield, Info, Percent } from "lucide-react";
 import { useState, useEffect } from "react";
 
 export default function Settings() {
@@ -18,12 +18,18 @@ export default function Settings() {
   const { theme, toggle } = useTheme();
   const isAdmin = user?.role === "admin";
 
-  const [form, setForm] = useState({ name: "", address: "", phone: "", email: "" });
+  const [form, setForm] = useState({ name: "", address: "", phone: "", email: "", taxRate: "10" });
   useEffect(() => {
-    if (store) setForm({ name: store.name || "", address: store.address || "", phone: store.phone || "", email: store.email || "" });
+    if (store) setForm({
+      name: store.name || "",
+      address: store.address || "",
+      phone: store.phone || "",
+      email: store.email || "",
+      taxRate: String((store as any).taxRate ?? 10),
+    });
   }, [store]);
 
-  const handleSave = () => updateStore(form);
+  const handleSave = () => updateStore({ ...form, taxRate: parseFloat(form.taxRate) || 10 } as any);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10 max-w-2xl">
@@ -40,13 +46,13 @@ export default function Settings() {
         </CardHeader>
         <CardContent className="space-y-4">
           {isLoading ? (
-            <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+            <div className="space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label>Store Name</Label>
-                  <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} disabled={!isAdmin} />
+                  <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} disabled={!isAdmin} data-testid="input-store-name" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Email</Label>
@@ -61,6 +67,25 @@ export default function Settings() {
                   <Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} disabled={!isAdmin} />
                 </div>
               </div>
+
+              <Separator />
+
+              <div className="space-y-1.5 max-w-xs">
+                <Label className="flex items-center gap-1.5"><Percent className="w-3.5 h-3.5" /> Tax Rate (%)</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number" min="0" max="100" step="0.5"
+                    value={form.taxRate}
+                    onChange={e => setForm(f => ({ ...f, taxRate: e.target.value }))}
+                    disabled={!isAdmin}
+                    className="w-28"
+                    data-testid="input-tax-rate"
+                  />
+                  <span className="text-sm text-muted-foreground">Applied to all sales at checkout</span>
+                </div>
+                <p className="text-xs text-muted-foreground">e.g. 10 = 10% tax on every sale</p>
+              </div>
+
               {isAdmin ? (
                 <Button onClick={handleSave} disabled={isPending} data-testid="button-save-settings">
                   {isPending ? "Saving..." : "Save Changes"}

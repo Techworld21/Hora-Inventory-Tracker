@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { UserPlus, Trash2, Search, Mail, Phone, ShoppingBag } from "lucide-react";
+import { UserPlus, Trash2, Search, Mail, Phone, ShoppingBag, Star } from "lucide-react";
 import { format } from "date-fns";
 
 export default function Customers() {
@@ -39,7 +39,7 @@ export default function Customers() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Customers</h1>
-          <p className="text-muted-foreground mt-1">Track your repeat buyers and purchase history.</p>
+          <p className="text-muted-foreground mt-1">Track your repeat buyers, loyalty points, and purchase history.</p>
         </div>
         <Button onClick={() => setAddOpen(true)} className="gap-2" data-testid="button-add-customer">
           <UserPlus className="w-4 h-4" /> Add Customer
@@ -71,6 +71,11 @@ export default function Customers() {
                     {customer.visitCount > 0 && (
                       <Badge variant="secondary" className="text-xs">{customer.visitCount} visit{customer.visitCount !== 1 ? "s" : ""}</Badge>
                     )}
+                    {customer.loyaltyPoints > 0 && (
+                      <Badge className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 border-0 gap-1">
+                        <Star className="w-3 h-3" />{customer.loyaltyPoints} pts
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-3 mt-1 text-sm text-muted-foreground">
                     {customer.email && <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{customer.email}</span>}
@@ -80,6 +85,9 @@ export default function Customers() {
                 <div className="text-right flex-shrink-0 hidden sm:block">
                   <p className="font-bold text-sm">${(customer.totalSpent / 100).toFixed(2)}</p>
                   <p className="text-xs text-muted-foreground">total spent</p>
+                  {customer.loyaltyPoints > 0 && (
+                    <p className="text-xs text-amber-600 mt-0.5">${(customer.loyaltyPoints / 100).toFixed(2)} redeemable</p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-0.5">Since {format(new Date(customer.createdAt), "MMM yyyy")}</p>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => setDeleteId(customer.id)} className="text-muted-foreground" data-testid={`button-delete-customer-${customer.id}`}>
@@ -107,6 +115,7 @@ export default function Customers() {
               <Label>Phone</Label>
               <Input placeholder="+1 555-0100" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
             </div>
+            <p className="text-xs text-muted-foreground flex items-center gap-1"><Star className="w-3 h-3 text-amber-500" /> Customers earn 1 loyalty point per $1 spent. 100 points = $1 off.</p>
             <Button className="w-full" onClick={handleAdd} disabled={creating || !form.name}>
               {creating ? "Adding..." : "Add Customer"}
             </Button>

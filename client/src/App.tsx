@@ -19,6 +19,11 @@ import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
 import ForgotPassword from "@/pages/forgot-password";
+import Expenses from "@/pages/expenses";
+import Suppliers from "@/pages/suppliers";
+import PurchaseOrders from "@/pages/purchase-orders";
+import Shifts from "@/pages/shifts";
+import AuditLog from "@/pages/audit-log";
 
 function Router() {
   const { user, isLoading } = useUser();
@@ -51,6 +56,11 @@ function Router() {
         <Route path="/reports" component={Reports} />
         <Route path="/team" component={Team} />
         <Route path="/settings" component={Settings} />
+        <Route path="/expenses" component={Expenses} />
+        <Route path="/suppliers" component={Suppliers} />
+        <Route path="/purchase-orders" component={PurchaseOrders} />
+        <Route path="/shifts" component={Shifts} />
+        <Route path="/audit-log" component={AuditLog} />
         <Route component={NotFound} />
       </Switch>
     </Layout>
